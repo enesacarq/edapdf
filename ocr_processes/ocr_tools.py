@@ -46,6 +46,29 @@ import pytesseract                   # Tesseract OCR programına Python köprüs
 import qrcode                        # QR kod üretir
 from PIL import Image, ImageOps      # Görsel açma ve yön düzeltme
 
+_tesseract_override = os.environ.get("TESSERACT_CMD")
+if _tesseract_override:
+    pytesseract.pytesseract.tesseract_cmd = _tesseract_override
+elif os.name == "nt":
+    for _tesseract_candidate in (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        / "Tesseract-OCR"
+        / "tesseract.exe",
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+        / "Tesseract-OCR"
+        / "tesseract.exe",
+    ):
+        if _tesseract_candidate.is_file():
+            pytesseract.pytesseract.tesseract_cmd = str(_tesseract_candidate)
+            break
+
+_tessdata_dir = Path(__file__).resolve().parent / "tessdata"
+if all(
+    (_tessdata_dir / f"{language}.traineddata").is_file()
+    for language in ("eng", "osd", "tur")
+):
+    os.environ["TESSDATA_PREFIX"] = str(_tessdata_dir)
+
 # Pencere arayüzü için tkinter (Python ile birlikte gelir). Yüklü değilse sadece pencere kapalı kalır.
 try:
     import queue

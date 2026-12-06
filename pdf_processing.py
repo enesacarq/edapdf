@@ -339,13 +339,10 @@ def office_to_pdf(input_path, output_path):
     import subprocess
     import tempfile
     import shutil
+    import sys
 
     input_file = Path(input_path).resolve()
     output_file = Path(output_path).resolve()
-
-    soffice_path = Path(
-        r"C:\Program Files\LibreOffice\program\soffice.exe"
-    )
 
     if not input_file.is_file():
         raise FileNotFoundError("Office file not found")
@@ -353,15 +350,94 @@ def office_to_pdf(input_path, output_path):
     if input_file.suffix.lower() not in [".docx", ".xlsx", ".pptx"]:
         raise ValueError("Unsupported Office format")
 
-    if not soffice_path.is_file():
-        raise FileNotFoundError("LibreOffice not found")
-
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
+    if sys.platform == "win32":
+        try:
+            import pythoncom
+            import pywintypes
+            import win32com.client
+        except ModuleNotFoundError:
+            pythoncom = None
+        else:
+            application_names = {
+                ".docx": "Word.Application",
+                ".xlsx": "Excel.Application",
+                ".pptx": "PowerPoint.Application",
+            }
+            application = None
+            document = None
+            output_file.unlink(missing_ok=True)
+            pythoncom.CoInitialize()
+
+            try:
+                application = win32com.client.DispatchEx(
+                    application_names[input_file.suffix.lower()]
+                )
+                application.DisplayAlerts = 0
+
+                if input_file.suffix.lower() == ".docx":
+                    application.Visible = False
+                    document = application.Documents.Open(
+                        str(input_file),
+                        ConfirmConversions=False,
+                        ReadOnly=True,
+                        AddToRecentFiles=False,
+                        Visible=False,
+                    )
+                    document.ExportAsFixedFormat(str(output_file), 17)
+                elif input_file.suffix.lower() == ".xlsx":
+                    document = application.Workbooks.Open(
+                        str(input_file),
+                        UpdateLinks=0,
+                        ReadOnly=True,
+                        AddToMru=False,
+                        IgnoreReadOnlyRecommended=True,
+                    )
+                    document.ExportAsFixedFormat(0, str(output_file))
+                else:
+                    document = application.Presentations.Open(
+                        str(input_file),
+                        ReadOnly=-1,
+                        Untitled=0,
+                        WithWindow=0,
+                    )
+                    document.SaveAs(str(output_file), 32)
+            except pywintypes.com_error as exc:
+                raise RuntimeError(
+                    f"Microsoft Office PDF conversion failed: {exc}"
+                ) from exc
+            finally:
+                if document is not None:
+                    if input_file.suffix.lower() == ".docx":
+                        document.Close(False)
+                    elif input_file.suffix.lower() == ".xlsx":
+                        document.Close(SaveChanges=False)
+                    else:
+                        document.Close()
+                if application is not None:
+                    application.Quit()
+                pythoncom.CoUninitialize()
+
+            if not output_file.is_file():
+                raise RuntimeError("Microsoft Office did not create the PDF output")
+            return str(output_file)
+
+    soffice_path = shutil.which("soffice")
+    if soffice_path is None:
+        windows_soffice = Path(r"C:\Program Files\LibreOffice\program\soffice.exe")
+        if windows_soffice.is_file():
+            soffice_path = str(windows_soffice)
+    if soffice_path is None:
+        raise FileNotFoundError(
+            "Microsoft Office automation or LibreOffice is required for Office-to-PDF conversion"
+        )
+
+    output_file.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as temp_dir:
         result = subprocess.run(
             [
-                str(soffice_path),
+                soffice_path,
                 "--headless",
                 "--convert-to",
                 "pdf",
