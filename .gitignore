@@ -218,3 +218,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Local environment
+.venv/
+.env
+.vscode/
+
+# Generated test files
+results/
+output_images/
+
+# Personal documents
+adli sicil.pdf
+
+# Application storage and frontend build output
+backend/storage/
+frontend/dist/
+ocr_processes/tessdata/
